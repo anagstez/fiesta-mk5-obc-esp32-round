@@ -27,7 +27,7 @@
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 8px; }
   .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .thumb { display: block; width: 100%; image-rendering: pixelated; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .thumb { display: block; width: 100%; max-width: 170px; margin: 0 auto; image-rendering: pixelated; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
   .thumb.sel { border-color: var(--accent); }
   .thumbrow { margin-bottom: 8px; }
   .thumbrow small { color: var(--muted); display: block; margin-bottom: 2px; }
@@ -40,8 +40,8 @@
   input[type=number] { width: 64px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   .row label { display: flex; gap: 5px; align-items: center; color: var(--muted); }
-  .stage { position: relative; width: 100%; max-width: 852px; }
-  .stage canvas { display: block; width: 100%; image-rendering: pixelated; border-radius: 4px; }
+  .stage { position: relative; width: 100%; max-width: 480px; margin: 0 auto; }
+  .stage canvas { display: block; width: 100%; image-rendering: pixelated; border-radius: 50%; }
   .cells { position: absolute; inset: 0; }
   .cell { position: absolute; cursor: pointer; border: 2px solid transparent; }
   .cell:hover { border-color: rgba(255,255,255,.45); }
@@ -66,7 +66,7 @@
 <body>
 <header>
   <h1>Конструктор екранів OBC</h1>
-  <p>Дисплей 284×76 з тим самим шрифтом і розкладкою, що в прошивці. Налаштуй екрани, скопіюй результат у <code>main/screens.h</code>, збери й прошив.</p>
+  <p>Круглий дисплей 240×240 (GC9A01) з тим самим шрифтом і розкладкою, що в прошивці. Налаштуй екрани, скопіюй результат у <code>main/screens.h</code>, збери й прошив.</p>
 </header>
 <main>
   <div class="col">
@@ -90,7 +90,7 @@
     <section>
       <h2>Вибраний екран</h2>
       <div class="row" id="screenProps"></div>
-      <div class="stage"><canvas id="main" width="284" height="76"></canvas><div class="cells" id="cells"></div></div>
+      <div class="stage"><canvas id="main" width="240" height="240"></canvas><div class="cells" id="cells"></div></div>
       <div class="row" style="margin-top:10px" id="cellProps"></div>
       <ul class="msgs" id="msgs"></ul>
     </section>
@@ -118,7 +118,7 @@
 
 <script>
 "use strict";
-const W = 284, H = 76;
+const W = 240, H = 240, CX = 120, CY = 120, R = 120;       /* round glass: everything lives inside the circle */
 
 /* ---- font: copy of font[] from main/main.c (5 columns, bit0 = top row) ---- */
 const FONT = {
@@ -192,7 +192,7 @@ const DEFAULTS = {
     VOLT: ['VOLT', 125, 148, 118, 155], GAS: ['GAS %', null, null, null, null], TRIP_KM: ['TRIP KM', null, null, null, null],
     TRIP_TIME: ['TIME', null, null, null, null], AVG: ['AVG KM/H', null, null, null, null], MAX_SPEED: ['MAX KM/H', null, null, null, null],
     MAX_RPM: ['MAX RPM', null, null, null, null], CLOCK: ['CLOCK', null, null, null, null], FUEL_L: ['FUEL L', null, null, null, null],
-    L100: ['L/100', null, null, null, null], LEFT_L: ['LEFT L', 80, null, 50, null], LPH: ['L/H', null, null, null, null],
+    L100: ['L/100', null, null, null, null], LEFT_L: ['FUEL LEVEL', 80, null, 50, null], LPH: ['L/H', null, null, null, null],
     L100I: ['L/100 NOW', null, null, null, null], MAP: ['MAP KPA', null, null, null, null], IAT: ['IAT C', null, 60, null, 80],
     TIMING: ['TIMING', null, null, null, null], STFT: ['STFT %', -100, 100, -250, 250], LTFT: ['LTFT %', -100, 100, -200, 200],
     TRIM: ['TRIM %', -150, 150, -250, 250], O2A: ['O2 B1S1 V', null, null, null, null], O2B: ['O2 B1S2 V', null, null, null, null],
@@ -202,18 +202,12 @@ const DEFAULTS = {
   screens: [
     { name: 'DRIVE', kind: 'DRIVE', cols: 0, rows: 0, scale: 0, items: [] },
     { name: 'ECO', kind: 'ECO', cols: 0, rows: 0, scale: 0, items: [] },
-    { name: 'ECON', kind: 'GRID', cols: 2, rows: 2, scale: 3, items: ['L100I', 'L100', 'LPH', 'AVG'] },
-    { name: 'TRIP', kind: 'GRID', cols: 3, rows: 2, scale: 3, items: ['TRIP_KM', 'TRIP_TIME', 'AVG', 'MAX_SPEED', 'MAX_RPM', 'CLOCK'] },
-    { name: 'FUEL', kind: 'GRID', cols: 3, rows: 1, scale: 4, items: ['FUEL_L', 'L100', 'LEFT_L'] },
-    { name: 'G L100', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 60, items: ['L100I', 'SPEED', 'GAS'] },
-    { name: 'G TEMP', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 600, items: ['COOL', 'IAT'] },
-    { name: 'HEALTH', kind: 'GRID', cols: 3, rows: 2, scale: 3, items: ['COOL', 'VOLT', 'IAT', 'LOAD', 'TRIM', 'DTC'] },
-    { name: 'LAMBDA', kind: 'GRID', cols: 3, rows: 1, scale: 4, items: ['MAP', 'O2A', 'O2B'] },
-    { name: 'G LAMBDA', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 60, items: ['O2A', 'MAP', 'STFT'] },
-    { name: 'ENG', kind: 'GRID', cols: 3, rows: 2, scale: 3, items: ['MAP', 'IAT', 'TIMING', 'STFT', 'LTFT', 'O2A'] },
-    { name: 'ENG 2', kind: 'GRID', cols: 3, rows: 2, scale: 3, items: ['LOAD', 'ECT', 'THR', 'O2B', 'FSYS', 'DTC'] },
-    { name: 'G SPEED', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 120, items: ['SPEED'] },
-    { name: 'G STFT', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 60, items: ['STFT'] }
+    { name: 'FUEL GAUGE', kind: 'FUEL', cols: 0, rows: 0, scale: 0, items: [] },
+    { name: 'TRIP', kind: 'GRID', cols: 0, rows: 4, scale: 3, items: ['TRIP_KM', 'TRIP_TIME', 'AVG', 'FUEL_L', 'L100', 'LEFT_L'] },
+    { name: 'HEALTH', kind: 'GRID', cols: 0, rows: 4, scale: 3, items: ['VOLT', 'COOL', 'DTC', 'IAT', 'LTFT', 'FSYS'] },
+    { name: 'ENG', kind: 'GRID', cols: 0, rows: 4, scale: 3, items: ['RPM', 'MAP', 'LOAD', 'TIMING', 'STFT', 'GAS'] },
+    { name: 'MIX', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 30, items: ['O2A', 'STFT', 'MAP'] },
+    { name: 'CAT', kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: 60, items: ['O2A', 'O2B'] }
   ]
 };
 
@@ -257,52 +251,124 @@ function drawText(ctx, x, y, sc, color, s) {
     x += 6 * sc;
   }
 }
+const ctext = (ctx, cx, y, sc, color, t) => drawText(ctx, cx - Math.trunc(textW(t, sc) / 2), y, sc, color, t);
+const DIA = [1, 2, 2, 1];                                     /* rows = 4: cells per row (firmware DIA[]) */
+const rect = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+
+/* same arithmetic as draw_grid() in main.c; returns the cells with their centre, top row and box */
 function geometry(s) {
+  const diamond = s.rows === 4;
   let cols = s.cols || 3, rows = s.rows || 1;
-  while (cols * rows > 6) rows--;
-  return { cols, rows, cw: Math.trunc(W / cols), ch: Math.trunc(H / rows) };
+  if (!diamond) while (cols * rows > 6) rows--;
+  const area = diamond ? 190 : rows === 1 ? 110 : rows === 2 ? 130 : 190;
+  const top0 = CY - Math.trunc(area / 2), ch = Math.trunc(area / rows);
+  const cells = [], lines = [];
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    const y0 = top0 + r * ch;
+    let smax = s.scale || 3;
+    while (smax > 1 && 7 + 4 + 7 * smax > ch - 2) smax--;
+    const bt = y0 + Math.trunc((ch - (7 + 4 + 7 * smax)) / 2), bb = bt + 7 + 4 + 7 * smax;
+    const far = Math.max(Math.abs(bt - CY), Math.abs(bb - CY));
+    const half = Math.trunc(Math.sqrt(R * R - far * far)) - 1;
+    const rc = diamond ? DIA[r] : cols;
+    const cw = diamond && rc === 2 ? half : Math.trunc(2 * half / rc);
+    for (let c = 0; c < rc; c++) {
+      cells.push({ k: diamond ? idx++ : r * cols + c, cx: CX - half + c * cw + Math.trunc(cw / 2), y0, ch, cw, x: CX - half + c * cw });
+      if (c > 0) lines.push([CX - half + c * cw - 1, bt - 4, 1, bb - bt + 8]);
+    }
+    if (r > 0) {
+      const lw = diamond ? Math.trunc(Math.sqrt(R * R - (y0 - CY) * (y0 - CY))) - 8 : half + 8;
+      lines.push([CX - lw, y0, 2 * lw, 1]);
+    }
+  }
+  return { cols, rows, count: cells.length, cells, lines };
 }
 function drawScreen(canvas, s) {
   const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2); ctx.clip();
   for (let y = 0; y < H; y++) {
     ctx.fillStyle = `rgb(${Math.trunc(y * 5 / H)},${45 + Math.trunc(y * 50 / H)},${130 + Math.trunc(y * 80 / H)})`;
     ctx.fillRect(0, y, W, 1);
   }
   if (s.kind === 'DRIVE') {
-    drawText(ctx, 8, 8, 2, COLORS.WHITE, 'DRIVE');
-    drawText(ctx, 8, 30, 1, COLORS.GRAY, 'FIXED GAUGE LAYOUT');
-    drawText(ctx, 8, 42, 1, COLORS.GRAY, 'RPM BAR  SPEED  CHIPS');
-    return;
-  }
-  if (s.kind === 'ECO') {
-    drawText(ctx, 4, 6, 1, COLORS.GRAY, 'GEAR');
-    drawText(ctx, 8, 20, 5, COLORS.WHITE, '3');
-    drawText(ctx, 46, 18, 3, COLORS.WHITE, 'OK');
-    drawText(ctx, 46, 46, 1, COLORS.GRAY, 'RPM 2100 OK');
-    drawText(ctx, 198, 6, 1, COLORS.GRAY, 'L/100 NOW');
-    drawText(ctx, 198, 20, 3, COLORS.WHITE, '6.4');
-    return;
-  }
-  if (s.kind === 'GRAPH') { drawGraph(ctx, s); return; }
+    ctext(ctx, CX, 70, 2, COLORS.WHITE, 'DRIVE');
+    ctext(ctx, CX, 100, 1, COLORS.GRAY, 'FIXED GAUGE LAYOUT');
+    ctext(ctx, CX, 114, 1, COLORS.GRAY, 'RPM ARC  SPEED  CHIPS');
+  } else if (s.kind === 'ECO') drawEco(ctx);
+  else if (s.kind === 'FUEL') drawFuel(ctx);
+  else if (s.kind === 'GRAPH') drawGraph(ctx, s);
+  else drawGrid(ctx, s);
+  ctx.restore();
+}
+function drawGrid(ctx, s) {
   const g = geometry(s);
-  for (let k = 0; k < g.cols * g.rows; k++) {
-    const id = s.items[k];
+  for (const c of g.cells) {
+    const id = s.items[c.k];
     if (!id || !PID[id]) continue;
-    const x = 4 + (k % g.cols) * g.cw, y = Math.trunc(k / g.cols) * g.ch;
-    const v = demo[id], text = fmt(id, v), lvl = level(id, v);
-    let sc = s.scale || 3;
-    while (sc > 1 && (textW(text, sc) > g.cw - 8 || 7 + 4 + 7 * sc > g.ch - 2)) sc--;
-    const top = y + Math.trunc((g.ch - (7 + 4 + 7 * sc)) / 2);
-    drawText(ctx, x, top, 1, COLORS.GRAY, state.params[id][0]);
-    drawText(ctx, x, top + 11, sc, lvl === 2 ? COLORS.RED : lvl === 1 ? COLORS.AMBER : COLORS.WHITE, text);
+    const v = demo[id], text = fmt(id, v), lvl = level(id, v), sc = s.scale || 3;       /* firmware: no auto-shrink (test) */
+    const top = c.y0 + Math.trunc((c.ch - (7 + 4 + 7 * sc)) / 2);
+    ctext(ctx, c.cx, top, 1, COLORS.GRAY, state.params[id][0]);
+    ctext(ctx, c.cx, top + 11, sc, lvl === 2 ? COLORS.RED : lvl === 1 ? COLORS.AMBER : COLORS.WHITE, text);
   }
-  ctx.fillStyle = COLORS.DIM;
-  for (let i = 1; i < g.cols; i++) ctx.fillRect(i * g.cw - 1, 2, 1, H - 4);
-  for (let i = 1; i < g.rows; i++) ctx.fillRect(4, i * g.ch, W - 8, 1);
+  for (const l of g.lines) rect(ctx, ...l, COLORS.DIM);
+}
+
+/* ECO: static preview of draw_eco() (gear 3, OK, 2156 rpm) */
+function drawEco(ctx) {
+  const rpm = 2156, segs = 30, lit = Math.trunc(rpm * segs / 4500);
+  for (let i = 0; i < segs; i++) {                                    /* 270 degree arc, gap at the bottom */
+    const a0 = (135 + i * 270 / segs) * Math.PI / 180, a1 = (135 + (i + 0.8) * 270 / segs) * Math.PI / 180;
+    const r = Math.trunc(i * 4500 / segs);
+    ctx.strokeStyle = i >= lit ? COLORS.DIM : r < 1300 ? '#96ebff' : r < 2400 ? '#46eb6e' : r < 3100 ? COLORS.AMBER : COLORS.RED;
+    ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(CX, CY, 108, a0, a1); ctx.stroke();
+  }
+  ctx.strokeStyle = COLORS.DIM; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(CX, CY, 91.5, 0, Math.PI * 2); ctx.stroke();
+  ctext(ctx, CX, 42, 3, '#46eb6e', 'OK');
+  ctext(ctx, CX, 70, 7, COLORS.WHITE, '3');
+  ctext(ctx, CX, 128, 1, COLORS.GRAY, 'RPM 2156 OK');
+  rect(ctx, CX - 72, 148, 144, 1, COLORS.DIM); rect(ctx, CX - 23, 154, 1, 28, COLORS.DIM); rect(ctx, CX + 23, 154, 1, 28, COLORS.DIM);
+  [['L/100', '6.4', -46], ['KM/H', '48', 0], ['RPM', '2156', 46]].forEach(([l, v, dx]) => {
+    ctext(ctx, CX + dx, 154, 1, COLORS.GRAY, l); ctext(ctx, CX + dx, 166, 2, COLORS.WHITE, v);
+  });
+  ctext(ctx, CX, 220, 1, COLORS.WHITE, 'FORD');
+}
+
+/* FUEL GAUGE: static preview of draw_fuel() at 83 % (37.3 of 45 L) */
+function drawFuel(ctx) {
+  const pct = 83, ra = 96, rb = 108, aE = -60 * Math.PI / 180, aF = 60 * Math.PI / 180;
+  const pt = (a, r) => [CX + Math.cos(a) * r, CY - Math.sin(a) * r];
+  ctx.lineWidth = 2; ctx.strokeStyle = COLORS.DIM;
+  ctx.beginPath(); ctx.arc(CX, CY, ra + 1, -aF, -aE); ctx.stroke();
+  ctx.strokeStyle = COLORS.RED; ctx.beginPath(); ctx.arc(CX, CY, ra + 1, -aE - 0.12 * (aF - aE), -aE); ctx.stroke();
+  for (let k = 0; k <= 8; k++) {
+    const a = aE + (aF - aE) * k / 8, major = k % 4 === 0, p0 = pt(a, major ? ra - 7 : ra - 2), p1 = pt(a, rb);
+    ctx.strokeStyle = k === 0 ? COLORS.RED : '#46eb6e'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(...p0); ctx.lineTo(...p1); ctx.stroke();
+  }
+  const lab = (a, r, t, c, dx) => { const p = pt(a, r); drawText(ctx, p[0] + dx, p[1] - 3, 1, c, t); };
+  lab(aF, ra - 18, '1/1', COLORS.WHITE, -2); lab(0, ra - 18, '1/2', COLORS.WHITE, -2); lab(aE, ra - 14, '0', COLORS.RED, 0);
+  rect(ctx, CX - 66, CY - 12, 11, 15, '#46eb6e'); rect(ctx, CX - 64, CY - 10, 7, 4, COLORS.DIM);
+  rect(ctx, CX - 67, CY + 3, 13, 2, '#46eb6e'); rect(ctx, CX - 55, CY - 9, 3, 2, '#46eb6e'); rect(ctx, CX - 53, CY - 9, 2, 9, '#46eb6e');
+  const an = aE + (aF - aE) * pct / 100, dx = Math.cos(an), dy = -Math.sin(an), nx = -dy, ny = dx, len = rb - 10, tail = 16;
+  const poly = (ox, oy, c) => {
+    ctx.fillStyle = c; ctx.beginPath();
+    ctx.moveTo(CX + ox + dx * len, CY + oy + dy * len);
+    ctx.lineTo(CX + ox + nx * 3.5, CY + oy + ny * 3.5); ctx.lineTo(CX + ox - dx * tail + nx * 3, CY + oy - dy * tail + ny * 3);
+    ctx.lineTo(CX + ox - dx * tail - nx * 3, CY + oy - dy * tail - ny * 3); ctx.lineTo(CX + ox - nx * 3.5, CY + oy - ny * 3.5);
+    ctx.closePath(); ctx.fill();
+  };
+  poly(2, 3, 'rgba(0,0,20,0.45)'); poly(0, 0, '#ff3c3c');
+  ctx.fillStyle = COLORS.GRAY; ctx.beginPath(); ctx.arc(CX, CY, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = COLORS.DIM; ctx.beginPath(); ctx.arc(CX, CY, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = COLORS.RED; ctx.beginPath(); ctx.arc(CX, CY, 3, 0, Math.PI * 2); ctx.fill();
+  ctext(ctx, CX, 146, 4, COLORS.WHITE, '37.3'); ctext(ctx, CX, 180, 1, COLORS.GRAY, 'LITRES');
 }
 
 /* graph preview: mirrors draw_graph(); the curve is synthetic, centred on the demo value */
-const HIST_N = 180, PLOT_X = 100;
+const HIST_N = 180, PLOT_X = 30, PLOT_Y0 = 108, PLOT_H = 80;
 const SER = [COLORS.WHITE, '#6eff82', '#ff96ff'];
 function graphIds(s) { const r = []; for (let i = 0; i < 3 && s.items[i] && PID[s.items[i]]; i++) r.push(s.items[i]); return r; }
 function synth(id, j) {
@@ -311,16 +377,14 @@ function synth(id, j) {
   return out;
 }
 function drawGraphMulti(ctx, s, ids) {
-  const n = ids.length, py0 = 4, ph = H - 8, row = Math.trunc(H / n);
+  const n = ids.length, py0 = PLOT_Y0, ph = PLOT_H, half = 84, colw = Math.trunc(2 * half / n);
   ids.forEach((id, j) => {
     const ser = synth(id, j), cur = ser[HIST_N - 1], lvl = cur === null ? 0 : level(id, cur);
-    const b = cur === null ? '--' : fmt(id, cur), sc = n === 2 ? 3 : 2;
-    const top = j * row + Math.trunc((row - (7 + 3 + 7 * sc)) / 2);
-    drawText(ctx, 4, top, 1, SER[j], state.params[id][0]);
-    drawText(ctx, 4, top + 10, sc, lvl === 2 ? COLORS.RED : lvl === 1 ? COLORS.AMBER : SER[j], b);
+    const b = cur === null ? '--' : fmt(id, cur), cx = CX - half + j * colw + Math.trunc(colw / 2);
+    ctext(ctx, cx, 52, 1, SER[j], state.params[id][0]);
+    ctext(ctx, cx, 64, 2, lvl === 2 ? COLORS.RED : lvl === 1 ? COLORS.AMBER : SER[j], b);       /* same size for 2 and 3 series */
   });
-  ctx.fillStyle = COLORS.DIM;
-  ctx.fillRect(PLOT_X - 4, py0, 1, ph); ctx.fillRect(PLOT_X - 4, py0 + ph, W - PLOT_X, 1);
+  rect(ctx, PLOT_X - 3, py0, 1, ph, COLORS.DIM); rect(ctx, PLOT_X - 3, py0 + ph, HIST_N + 6, 1, COLORS.DIM);
   ids.forEach((id, j) => {
     const ser = synth(id, j), vals = ser.filter(v => v !== null), m = META[PID[id] - 1];
     let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -328,17 +392,14 @@ function drawGraphMulti(ctx, s, ids) {
     if (hi - lo < ms) { const mid = Math.trunc((hi + lo) / 2); lo = mid - Math.trunc(ms / 2); hi = lo + ms; }
     const gy = v => py0 + ph - 1 - Math.trunc((v - lo) * (ph - 1) / (hi - lo));
     let prev = null;
-    ctx.fillStyle = SER[j];
     ser.forEach((v, x) => {
       if (v === null) { prev = null; return; }
       const y = gy(v), y0 = prev === null ? y : gy(prev);
-      ctx.fillRect(PLOT_X + x, Math.min(y, y0), 1, Math.abs(y - y0) + 1);
+      rect(ctx, PLOT_X + x, Math.min(y, y0), 1, Math.abs(y - y0) + 1, SER[j]);
       prev = v;
     });
   });
-  const sp = (s.span || 60) + 'S';
-  ctx.fillStyle = COLORS.DIM; ctx.fillRect(W - 6 - textW(sp, 1), 2, textW(sp, 1) + 4, 9);
-  drawText(ctx, W - 4 - textW(sp, 1), 3, 1, COLORS.GRAY, sp);
+  ctext(ctx, CX, py0 + ph + 6, 1, COLORS.GRAY, (s.span || 60) + 'S');
 }
 function drawGraph(ctx, s) {
   const ids = graphIds(s);
@@ -346,18 +407,17 @@ function drawGraph(ctx, s) {
   const id = s.items[0];
   if (!id || !PID[id]) return;
   const m = META[PID[id] - 1], c = state.params[id];
-  const py0 = 4, ph = H - 8, d = demo[id];
+  const py0 = PLOT_Y0, ph = PLOT_H, d = demo[id];
   const amp = Math.max(m.dec ? 20 : 10, Math.abs(d) * 0.3);
   const ser = [];
   for (let x = 0; x < HIST_N; x++) ser.push(x % 70 > 62 ? null : Math.round(d + amp * Math.sin(x / 11) * (0.5 + x / 360)));
   const cur = ser[HIST_N - 1] === null ? d : ser[HIST_N - 1], lvl = level(id, cur);
   const b = fmt(id, cur);
-  let sc = 3; while (sc > 1 && textW(b, sc) > PLOT_X - 12) sc--;
-  drawText(ctx, 4, 12, 1, COLORS.GRAY, c[0]);
-  drawText(ctx, 4, 26, sc, lvl === 2 ? COLORS.RED : lvl === 1 ? COLORS.AMBER : COLORS.WHITE, b);
-  drawText(ctx, 4, H - 12, 1, COLORS.GRAY, (s.span || 60) + 'S');
-  ctx.fillStyle = COLORS.DIM;
-  ctx.fillRect(PLOT_X - 4, py0, 1, ph); ctx.fillRect(PLOT_X - 4, py0 + ph, W - PLOT_X, 1);
+  let sc = 4; while (sc > 1 && textW(b, sc) > 140) sc--;
+  ctext(ctx, CX, 34, 1, COLORS.GRAY, c[0]);
+  ctext(ctx, CX, 48, sc, lvl === 2 ? COLORS.RED : lvl === 1 ? COLORS.AMBER : COLORS.WHITE, b);
+  ctext(ctx, CX, py0 + ph + 6, 1, COLORS.GRAY, (s.span || 60) + 'S');
+  rect(ctx, PLOT_X - 3, py0, 1, ph, COLORS.DIM); rect(ctx, PLOT_X - 3, py0 + ph, HIST_N + 6, 1, COLORS.DIM);
   const vals = ser.filter(v => v !== null);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const minSpan = m.dec ? 20 : 10;
@@ -366,20 +426,18 @@ function drawGraph(ctx, s) {
   const gy = v => py0 + ph - 1 - Math.trunc((v - lo) * (ph - 1) / (hi - lo));
   [[c[1], 0], [c[2], 0], [c[3], 1], [c[4], 1]].forEach(([l, al]) => {
     if (l === null || l <= lo || l >= hi) return;
-    ctx.fillStyle = al ? COLORS.RED : COLORS.AMBER;
-    for (let x = PLOT_X; x < W - 2; x += 4) ctx.fillRect(x, gy(l), 2, 1);
+    for (let x = PLOT_X; x < PLOT_X + HIST_N; x += 4) rect(ctx, x, gy(l), 2, 1, al ? COLORS.RED : COLORS.AMBER);
   });
   let prev = null;
   ser.forEach((v, x) => {
     if (v === null) { prev = null; return; }
     const y = gy(v), y0 = prev === null ? y : gy(prev), l = level(id, v);
-    ctx.fillStyle = l === 2 ? COLORS.RED : l === 1 ? COLORS.AMBER : COLORS.WHITE;
-    ctx.fillRect(PLOT_X + x, Math.min(y, y0), 1, Math.abs(y - y0) + 1);
+    rect(ctx, PLOT_X + x, Math.min(y, y0), 1, Math.abs(y - y0) + 1, l === 2 ? COLORS.RED : l === 1 ? COLORS.AMBER : COLORS.WHITE);
     prev = v;
   });
   const hs = fmt(id, hi), ls = fmt(id, lo);
-  drawText(ctx, W - 2 - textW(hs, 1), py0 + 1, 1, COLORS.GRAY, hs);
-  drawText(ctx, W - 2 - textW(ls, 1), py0 + ph - 8, 1, COLORS.GRAY, ls);
+  drawText(ctx, PLOT_X + HIST_N - 2 - textW(hs, 1), py0 + 1, 1, COLORS.GRAY, hs);
+  drawText(ctx, PLOT_X + HIST_N - 2 - textW(ls, 1), py0 + ph - 8, 1, COLORS.GRAY, ls);
 }
 
 /* ---- validation ---- */
@@ -395,17 +453,16 @@ function check() {
     if (s.items.some((i, k) => i && k > 0 && !s.items[k - 1])) msgs.push(['bad', 'Порожній слот між параметрами: прошивка читає лише підряд заповнені слоти.']);
   }
   if (s.kind === 'GRID') {
-    if ((s.cols || 3) * (s.rows || 1) > 6) msgs.push(['bad', 'Клітинок більше 6: прошивка обріже сітку.']);
-    const used = [];
     const g = geometry(s);
-    for (let k = 0; k < g.cols * g.rows; k++) if (!s.items[k]) used.push(k + 1);
-    if (used.length) msgs.push(['warn', 'Порожні клітинки: ' + used.join(', ') + '.']);
-    for (let k = 0; k < g.cols * g.rows; k++) {
-      const id = s.items[k];
+    if (s.rows === 4) msgs.push(['ok', 'rows = 4: макет 1-2-2-1 (одна, дві, дві, одна клітинка), cols ігнорується; клітинок завжди 6.']);
+    else if ((s.cols || 3) * (s.rows || 1) > 6) msgs.push(['bad', 'Клітинок більше 6: прошивка обріже сітку.']);
+    const empty = g.cells.filter(c => !s.items[c.k]).map(c => c.k + 1);
+    if (empty.length) msgs.push(['warn', 'Порожні клітинки: ' + empty.join(', ') + '.']);
+    for (const c of g.cells) {
+      const id = s.items[c.k];
       if (!id) continue;
-      const v = fmt(id, demo[id]);
-      const sc = s.scale || 3;
-      if (textW(v, sc) > g.cw - 8 || 7 + 4 + 7 * sc > g.ch - 2) msgs.push(['warn', `Клітинка ${k + 1} (${id}): значення не вміщається на масштабі ${sc}, прошивка зменшить шрифт.`]);
+      const v = fmt(id, demo[id]), sc = s.scale || 3;
+      if (textW(v, sc) > c.cw - 4) msgs.push(['warn', `Клітинка ${c.k + 1} (${id}): значення «${v}» ширше за клітинку на масштабі ${sc} (у прошивці зараз автозменшення шрифту вимкнено — торкнеться ліній).`]);
     }
     if (s.items.some(i => i && isObd(byIndex(PID[i])))) msgs.push(['ok', 'Є параметри з OBD: плата опитує PCM постійно (read-only Mode 01); параметри показаного екрана — вдвічі частіше.']);
   }
@@ -468,7 +525,7 @@ static const param_cfg_t PARAMS[NPARAM] = {`);
   });
   out.push(`};
 
-enum { SK_DRIVE, SK_GRID, SK_GRAPH, SK_ECO };
+enum { SK_DRIVE, SK_GRID, SK_GRAPH, SK_ECO, SK_FUEL };   /* SK_FUEL: analogue fuel gauge (fixed layout) */
 
 typedef struct {
     const char *name;           /* for the log only */
@@ -483,11 +540,12 @@ static const screen_cfg_t SCREENS[] = {`);
   state.screens.forEach(s => {
     if (s.kind === 'DRIVE') { out.push(`    { "${s.name}", SK_DRIVE, 0, 0, 0, { 0 }, 0 },`); return; }
     if (s.kind === 'ECO') { out.push(`    { "${s.name}", SK_ECO, 0, 0, 0, { 0 }, 0 },`); return; }
+    if (s.kind === 'FUEL') { out.push(`    { "${s.name}", SK_FUEL, 0, 0, 0, { 0 }, 0 },`); return; }
     if (s.kind === 'GRAPH') { out.push(`    { ${pad('"' + s.name + '",', 10)} SK_GRAPH, 0, 0, 0, { ${graphIds(s).map(i => 'P_' + i).join(', ') || 0} }, ${s.span || 0} },`); return; }
     let n = s.items.length;
     while (n && !s.items[n - 1]) n--;
     const items = s.items.slice(0, n).map(i => i ? 'P_' + i : 'P_NONE').join(', ');
-    out.push(`    { ${pad('"' + s.name + '",', 9)} SK_GRID, ${s.cols}, ${s.rows}, ${s.scale}, { ${items || '0'} }, 0 },`);
+    out.push(`    { ${pad('"' + s.name + '",', 9)} SK_GRID, ${s.rows === 4 ? 0 : s.cols}, ${s.rows}, ${s.scale}, { ${items || '0'} }, 0 },`);
   });
   out.push('};', '');
   return out.join('\n');
@@ -500,12 +558,13 @@ function importH(text) {
     params[m[1]] = [m[2], lim2(m[3]), lim2(m[4]), lim2(m[5]), lim2(m[6])];
   }
   const tail = text.slice(Math.max(0, text.indexOf('SCREENS[]')));
-  for (const m of tail.matchAll(/\{\s*"([^"]*)"\s*,\s*SK_(DRIVE|GRID|GRAPH|ECO)(?:\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\{([^}]*)\}(?:\s*,\s*(\d+))?)?/g)) {
+  for (const m of tail.matchAll(/\{\s*"([^"]*)"\s*,\s*SK_(DRIVE|GRID|GRAPH|ECO|FUEL)(?:\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\{([^}]*)\}(?:\s*,\s*(\d+))?)?/g)) {
     if (m[2] === 'GRAPH') {
       const its = (m[6] || '').split(',').map(t => t.trim().replace(/^P_/, '')).map(t => PID[t] ? t : null).slice(0, 3);
       screens.push({ name: m[1], kind: 'GRAPH', cols: 0, rows: 0, scale: 0, span: +(m[7] || 0), items: its });
       continue;
     }
+    if (m[2] === 'FUEL') { screens.push({ name: m[1], kind: 'FUEL', cols: 0, rows: 0, scale: 0, items: [] }); continue; }
     if (m[2] === 'ECO') { screens.push({ name: m[1], kind: 'ECO', cols: 0, rows: 0, scale: 0, items: [] }); continue; }
     if (m[2] === 'DRIVE') { screens.push({ name: m[1], kind: 'DRIVE', cols: 0, rows: 0, scale: 0, items: [] }); continue; }
     const items = (m[6] || '').split(',').map(t => t.trim().replace(/^P_/, '')).map(t => PID[t] ? t : null);
@@ -552,6 +611,10 @@ function renderEditor() {
     props.append(el('span', { className: 'hint', textContent: 'ECO — помічник водія з фіксованим макетом (передача, підказка перемикання, миттєва витрата); пороги в eco.h.' }));
     return;
   }
+  if (s.kind === 'FUEL') {
+    props.append(el('span', { className: 'hint', textContent: 'FUEL GAUGE — аналоговий вказівник палива з фіксованим макетом (дуга по краю, стрілка, літри з LEFT_L); повна шкала FUEL_TANK_L = 45 л у main.c.' }));
+    return;
+  }
   if (s.kind === 'DRIVE') {
     props.append(el('span', { className: 'hint', textContent: 'DRIVE має фіксований макет, його вміст тут не налаштовується.' }));
     return;
@@ -573,17 +636,16 @@ function renderEditor() {
     return;
   }
   const mk = (label, key, min, max) => { const f = numField(s[key], v => { s[key] = v === null ? 0 : v; save(); renderAll(true); }, min, max); f.value = s[key]; props.append(el('label', {}, label + ' ', f)); };
-  mk('колонок', 'cols', 1, 6); mk('рядків', 'rows', 1, 6); mk('макс. масштаб шрифту', 'scale', 0, 4);
+  mk('колонок', 'cols', 1, 6); mk('рядків (4 = макет 1-2-2-1)', 'rows', 1, 4); mk('макс. масштаб шрифту', 'scale', 0, 4);
   const g = geometry(s);
-  for (let k = 0; k < g.cols * g.rows; k++) {
-    const d = el('div', { className: 'cell' + (k === selCell ? ' sel' : '') });
-    d.style.left = (((k % g.cols) * g.cw) / W * 100) + '%';
-    d.style.top = (Math.trunc(k / g.cols) * g.ch / H * 100) + '%';
-    d.style.width = (g.cw / W * 100) + '%'; d.style.height = (g.ch / H * 100) + '%';
+  for (const c of g.cells) {
+    const k = c.k, d = el('div', { className: 'cell' + (k === selCell ? ' sel' : '') });
+    d.style.left = (c.x / W * 100) + '%'; d.style.top = (c.y0 / H * 100) + '%';
+    d.style.width = (c.cw / W * 100) + '%'; d.style.height = (c.ch / H * 100) + '%';
     d.onclick = () => { selCell = k; renderEditor(); };
     cells.append(d);
   }
-  if (selCell >= g.cols * g.rows) selCell = 0;
+  if (selCell >= g.count) selCell = 0;
   const sel = el('select');
   sel.append(el('option', { value: '', textContent: '— порожньо —' }));
   META.forEach(m => sel.append(el('option', { value: m.id, textContent: `${state.params[m.id][0]}  (${m.id})` })));
@@ -616,7 +678,7 @@ function renderOut() { $('out').value = exportH(); }
 function renderAll(keepParams) { renderThumbs(); renderEditor(); if (!keepParams) renderParams(); renderOut(); }
 
 $('addScreen').onclick = () => {
-  state.screens.push({ name: 'NEW', kind: 'GRID', cols: 3, rows: 2, scale: 3, items: [null, null, null, null, null, null] });
+  state.screens.push({ name: 'NEW', kind: 'GRID', cols: 0, rows: 4, scale: 3, items: [null, null, null, null, null, null] });
   selScreen = state.screens.length - 1; selCell = 0; save(); renderAll();
 };
 $('addGraph').onclick = () => {
