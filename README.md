@@ -11,22 +11,11 @@ Fiesta MK5 (2008, 1.4 бензин), який слухає обидві CAN-ши
 > gas, coolant, doors, lock, brake, injector pulse width and an injected-fuel counter) with the raw dumps in
 > [`dumps/`](dumps/) and the tools to reproduce it.
 
-![DRIVE](docs/img/drive-nocan.png)
-![TRIP](docs/img/trip-nocan.png)
-![FUEL](docs/img/fuel-nocan.png)
-![FUEL, живі дані](docs/img/fuel-live.png)
-![ENG, живі дані](docs/img/eng-live.png)
-![ENG, сторінка 2, без відповіді PCM](docs/img/eng2-nodata.png)
-![Графік швидкості, синтетичні дані](docs/img/graph-speed-synthetic.png)
-![Графік STFT, синтетичні дані](docs/img/graph-stft-synthetic.png)
-![Графік із трьох параметрів, синтетичні дані](docs/img/graph-multi-synthetic.png)
-![Список помилок DTC, підставні коди](docs/img/dtc-list-synthetic.png)
-![ECO: підказка перейти вище, підставні значення](docs/img/eco-up-synthetic.png)
-![ECO: накат, підставні значення](docs/img/eco-coast-synthetic.png)
+![DRIVE](docs/img/round-drive.png) ![ECO](docs/img/round-eco.png) ![FUEL GAUGE](docs/img/round-fuel.png)
+![TRIP](docs/img/round-trip.png) ![HEALTH](docs/img/round-health.png) ![ENG](docs/img/round-eng.png)
+![MIX](docs/img/round-mix.png) ![CAT](docs/img/round-cat.png)
 
-_Знімки графіків, списку DTC і ECO зроблено на платі зі штучними даними (синусоїда з прогалинами, підставні коди помилок), бо авто було вимкнене: це показує вигляд екрана, а не реальні виміри._
-
-*(скріншоти без CAN-даних: авто вимкнене, тому `NO CAN`; зняті командою `F`)*
+_Екрани кругового дисплея 240x240 (GC9A01), знято командою `F` у демо-режимі (`v`): синтетична їзда, а не реальні виміри з авто (графіки — синтетичні відліки)._
 
 ## Що в репозиторії
 
