@@ -534,36 +534,6 @@ static uint8_t doors_mask(void)
     return ui_doors ? sample[ui_doors] : car.doors & DOOR_ANY;
 }
 
-static void draw_line(int x0, int y0, int x1, int y1, int t, uint16_t c)
-{
-    const int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy;
-    for (;;) {
-        fill_rect(x0, y0, t, t, c);
-        if (x0 == x1 && y0 == y1) break;
-        const int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-}
-
-/* convex-or-simple polygon, even-odd scanline; xy = x0,y0,x1,y1,... relative to (ox, oy) */
-static void fill_poly(const int *xy, int n, int ox, int oy, uint16_t c)
-{
-    int y0 = xy[1], y1 = xy[1];
-    for (int i = 1; i < n; i++) { if (xy[2 * i + 1] < y0) y0 = xy[2 * i + 1]; if (xy[2 * i + 1] > y1) y1 = xy[2 * i + 1]; }
-    for (int y = y0; y <= y1; y++) {
-        int xs[16], k = 0;
-        for (int i = 0; i < n && k < 16; i++) {
-            const int ax = xy[2 * i], ay = xy[2 * i + 1];
-            const int bx = xy[2 * ((i + 1) % n)], by = xy[2 * ((i + 1) % n) + 1];
-            if ((ay <= y && by > y) || (by <= y && ay > y)) xs[k++] = ax + (y - ay) * (bx - ax) / (by - ay);
-        }
-        for (int i = 1; i < k; i++) for (int j = i; j > 0 && xs[j] < xs[j - 1]; j--) { int t = xs[j]; xs[j] = xs[j - 1]; xs[j - 1] = t; }
-        for (int i = 0; i + 1 < k; i += 2) fill_rect(ox + xs[i], oy + y, xs[i + 1] - xs[i] + 1, 1, c);
-    }
-}
-
 /* 1 bpp layer 76x52, row = 10 bytes, MSB = left pixel; set pixels are painted, runs go out as one rect */
 static void draw_icon(const uint8_t *ic, int ox, int oy, uint16_t c)
 {
@@ -1151,95 +1121,55 @@ static void draw_ring(int r0, int r1, uint16_t c)       /* full circle outline, 
         }
 }
 
-/* ---- analogue fuel gauge (SK_FUEL): half-circle dial E..F, needle, litres ---- */
+/* ---- fuel gauge (SK_FUEL): segmented 270 degree arc E..F, litres ---- */
 #define FUEL_TANK_L  45                      /* Fiesta Mk5 1.4 tank, litres: full scale of the dial */
 #define FUEL_LOW_PCT 12                      /* red zone / LOW warning below this */
 
-static void blend_px(int x, int y, uint8_t r, uint8_t g, uint8_t b, float a)   /* fb holds byte-swapped RGB565 */
+static void draw_fuel(void)                  /* tachometer-style 270 deg segmented arc, marks only at E, 1/2 and F; litres in the middle */
 {
-    if (a <= 0.0f || x < 0 || y < 0 || x >= LCD_W || y >= LCD_H) return;
-    const uint16_t q = fb[y * LCD_W + x], v = (uint16_t)(q >> 8 | q << 8);
-    const float br = (v >> 11 & 31) * 255 / 31, bg = (v >> 5 & 63) * 255 / 63, bb = (v & 31) * 255 / 31;
-    fb[y * LCD_W + x] = rgb((int)(br + (r - br) * a), (int)(bg + (g - bg) * a), (int)(bb + (b - bb) * a));
-}
-
-/* anti-aliased tapered needle with a counterweight tail, soft shadow and a light ridge along the middle */
-static void draw_needle(int cx, int cy, float ang, int len, int tail, float w0)
-{
-    const float dx = cosf(ang), dy = -sinf(ang);
-    for (int pass = 0; pass < 2; pass++) {                                  /* 0 = shadow, 1 = needle */
-        const float ox = pass ? 0.0f : 2.0f, oy = pass ? 0.0f : 3.0f;
-        for (int y = cy - len - 3; y <= cy + len + 3; y++)
-            for (int x = cx - len - 3; x <= cx + len + 3; x++) {
-                const float px = x - cx - ox, py = y - cy - oy;
-                const float t = px * dx + py * dy, d = fabsf(-px * dy + py * dx);
-                if (t < -tail - 1 || t > len + 1) continue;
-                const float hw = t >= 0 ? w0 / 2 * (1.0f - t / len) + 0.4f : w0 * 0.42f;
-                float cov = hw - d + 0.5f;
-                if (t < -tail) cov -= (-tail - t);                          /* soft end of the tail */
-                if (t > len)   cov -= (t - len);
-                if (cov > 1.0f) cov = 1.0f;
-                if (!pass) blend_px(x, y, 0, 0, 20, cov * 0.45f);
-                else {
-                    blend_px(x, y, 255, 60, 60, cov);
-                    if (d < 0.8f && t > 6 && t < len * 0.85f) blend_px(x, y, 255, 170, 160, cov * 0.8f);   /* ridge */
-                }
-            }
-    }
-}
-
-static void draw_fuel(void)                  /* like the Mk5 cluster dial: pump icon left, 0 at the bottom, 1/2 right, 1/1 top right */
-{
-    const float PI_F = 3.14159265f;
-    const int cx = LCD_CX, cy = LCD_CY, ra = 96, rb = 108;               /* concentric with the glass: the scale follows the rim */                           /* pivot, tick ring radii */
-    const float aE = -60.0f * PI_F / 180.0f, aF = 60.0f * PI_F / 180.0f;     /* angle of 0 and of 1/1 (math, anticlockwise) */
+    const float D2R = 3.14159265f / 180.0f;
+    const int cx = LCD_CX, cy = LCD_CY, r0 = 100, r1 = 112;
+    const uint16_t TICK = rgb(215, 245, 220);
     int v = 0;
     const bool ok = param_get(P_LEFT_L, &v);                                   /* tenths of a litre */
     const int pct = ok ? clampi(v * 100 / (FUEL_TANK_L * 10), 0, 100) : 0;
     const bool low = ok && pct < FUEL_LOW_PCT;
+    const int lit = ok ? (pct * RPM_SEGS + 99) / 100 : 0;                       /* lit segments, any fuel lights at least one */
+    const int low_segs = FUEL_LOW_PCT * RPM_SEGS / 100;
 
-    for (int y = cy - rb; y <= cy + rb; y++)                                   /* thin dial ring over the sweep, red near 0 */
-        for (int x = cx; x <= cx + rb; x++) {
-            const int dx = x - cx, dy = cy - y, d2 = dx * dx + dy * dy;
-            if (d2 < ra * ra || d2 > (ra + 2) * (ra + 2)) continue;
-            const float f = (atan2f((float)dy, (float)dx) - aE) / (aF - aE);
-            if (f < 0.0f || f > 1.0f) continue;
-            fb[y * LCD_W + x] = f * 100.0f < FUEL_LOW_PCT ? RED : DIM;
+    for (int y = 0; y < LCD_H; y++)                                            /* black face with a dark grey bezel ring */
+        for (int x = 0; x < LCD_W; x++) {
+            const int dx = x - cx, dy = y - cy;
+            fb[y * LCD_W + x] = dx * dx + dy * dy > 116 * 116 ? rgb(34, 34, 36) : rgb(0, 0, 0);
         }
-    for (int k = 0; k <= 8; k++) {                                             /* ticks: long at 0, 1/2, 1/1, short between */
-        const float a = aE + (aF - aE) * k / 8.0f;
-        const bool major = k % 4 == 0;
-        const int r_in = major ? ra - 7 : ra - 2;
-        for (int rr = r_in; rr <= rb; rr++)
-            fill_rect(cx + (int)lroundf(cosf(a) * rr) - 1, cy - (int)lroundf(sinf(a) * rr) - 1, 3, 3, k == 0 ? RED : GREEN_ON);
+
+    for (int y = cy - r1; y <= cy + r1; y++)                                   /* the arc, same geometry as the RPM arc */
+        for (int x = cx - r1; x <= cx + r1; x++) {
+            const int dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+            if (d2 < r0 * r0 || d2 > r1 * r1) continue;
+            const float a = atan2f((float)dx, (float)-dy) * (180.0f / 3.14159265f);   /* clockwise from 12 o'clock */
+            if (a < -135.0f || a > 135.0f) continue;
+            int i = (int)((a + 135.0f) * RPM_SEGS / 270.0f);
+            if (i >= RPM_SEGS) i = RPM_SEGS - 1;
+            if (fmodf(a + 135.0f, 270.0f / RPM_SEGS) < 1.2f) continue;
+            fb[y * LCD_W + x] = i >= lit ? DIM : i < low_segs ? RED : TICK;
+        }
+
+    static const int MARK[3] = { -135, 0, 135 };                               /* E, 1/2, F: clockwise degrees from the top */
+    static const char *const LAB[3] = { "E", "1/2", "F" };
+    for (int k = 0; k < 3; k++) {
+        const float a = MARK[k] * D2R;
+        for (int rr = 88; rr < r0 - 2; rr++)
+            for (int w = -1; w <= 1; w++)                                      /* 3 px wide tick just inside the arc */
+                fb[(cy - (int)lroundf(cosf(a) * rr + sinf(a) * w)) * LCD_W + cx + (int)lroundf(sinf(a) * rr - cosf(a) * w)] = k == 0 ? RED : TICK;
+        ctext(cx + (int)lroundf(sinf(a) * 74), cy - (int)lroundf(cosf(a) * 74) - 7, 2, k == 0 ? RED : TICK, LAB[k]);
     }
-    const float ah = aE + (aF - aE) * 0.5f;
-    ctext(cx + (int)lroundf(cosf(aF) * (ra - 18)) - 2, cy - (int)lroundf(sinf(aF) * (ra - 18)) - 3, 1, WHITE, "1/1");
-    ctext(cx + (int)lroundf(cosf(ah) * (ra - 18)) - 2, cy - (int)lroundf(sinf(ah) * (ra - 18)) - 3, 1, WHITE, "1/2");
-    ctext(cx + (int)lroundf(cosf(aE) * (ra - 14)), cy - (int)lroundf(sinf(aE) * (ra - 14)) - 3, 1, RED, "0");
-
-    const int px = cx - 66, py = cy - 12;                                      /* pump icon, left of the pivot */
-    const uint16_t pc = low ? RED : GREEN_ON;
-    fill_rect(px, py, 11, 15, pc);
-    fill_rect(px + 2, py + 2, 7, 4, DIM);
-    fill_rect(px - 1, py + 15, 13, 2, pc);
-    fill_rect(px + 11, py + 3, 3, 2, pc);
-    fill_rect(px + 13, py + 3, 2, 9, pc);
-
-    const float an = aE + (aF - aE) * pct / 100.0f;
-    if (ok) draw_needle(cx, cy, an, rb - 10, 16, 7.0f);
-    for (int y = -8; y <= 8; y++)                                              /* round hub: metal ring, dark centre, red dot */
-        for (int x = -8; x <= 8; x++) {
-            const int d2 = x * x + y * y;
-            if (d2 > 64) continue;
-            fb[(cy + y) * LCD_W + cx + x] = d2 > 36 ? GRAY : d2 > 9 ? DIM : RED;
-        }
 
     char b[16] = "--";
     if (ok) snprintf(b, sizeof(b), "%d.%d", v / 10, v % 10);
-    ctext(LCD_CX, 146, 4, low ? RED : WHITE, b);
-    ctext(LCD_CX, 180, 1, GRAY, ok ? "LITRES" : "NO DATA");
-    if (low) ctext(cx - 40, cy - 44, 2, RED, "LOW");
+    ctext(LCD_CX, 96, 5, low ? RED : WHITE, b);
+    ctext(LCD_CX, 140, 1, GRAY, ok ? "LITRES" : "NO DATA");
+    if (low) ctext(LCD_CX, 160, 2, RED, "LOW");
     if (!car_live) ctext(LCD_CX, 18, 1, RED, "NO CAN");
 }
 

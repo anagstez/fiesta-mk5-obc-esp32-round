@@ -336,35 +336,24 @@ function drawEco(ctx) {
   ctext(ctx, CX, 220, 1, COLORS.WHITE, 'FORD');
 }
 
-/* FUEL GAUGE: static preview of draw_fuel() at 83 % (37.3 of 45 L) */
+/* FUEL GAUGE: static preview of draw_fuel() at 83 % (37.3 of 45 L): tachometer-style 16-segment 270 degree arc, marks at E, 1/2, F */
 function drawFuel(ctx) {
-  const pct = 83, ra = 96, rb = 108, aE = -60 * Math.PI / 180, aF = 60 * Math.PI / 180;
-  const pt = (a, r) => [CX + Math.cos(a) * r, CY - Math.sin(a) * r];
-  ctx.lineWidth = 2; ctx.strokeStyle = COLORS.DIM;
-  ctx.beginPath(); ctx.arc(CX, CY, ra + 1, -aF, -aE); ctx.stroke();
-  ctx.strokeStyle = COLORS.RED; ctx.beginPath(); ctx.arc(CX, CY, ra + 1, -aE - 0.12 * (aF - aE), -aE); ctx.stroke();
-  for (let k = 0; k <= 8; k++) {
-    const a = aE + (aF - aE) * k / 8, major = k % 4 === 0, p0 = pt(a, major ? ra - 7 : ra - 2), p1 = pt(a, rb);
-    ctx.strokeStyle = k === 0 ? COLORS.RED : '#46eb6e'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(...p0); ctx.lineTo(...p1); ctx.stroke();
+  const pct = 83, segs = 16, lit = Math.trunc((pct * segs + 99) / 100), lowSegs = Math.trunc(12 * segs / 100), TICK = '#d7f5dc';
+  const dr = a => (a - 90) * Math.PI / 180;                          /* clockwise-from-top degrees -> canvas angle */
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 240, 240);
+  ctx.strokeStyle = '#222224'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(CX, CY, 120, 0, Math.PI * 2); ctx.stroke();
+  const step = 270 / segs;
+  for (let i = 0; i < segs; i++) {
+    ctx.strokeStyle = i >= lit ? COLORS.DIM : i < lowSegs ? COLORS.RED : TICK;
+    ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(CX, CY, 106, dr(-135 + i * step + 1.2), dr(-135 + (i + 1) * step)); ctx.stroke();
   }
-  const lab = (a, r, t, c, dx) => { const p = pt(a, r); drawText(ctx, p[0] + dx, p[1] - 3, 1, c, t); };
-  lab(aF, ra - 18, '1/1', COLORS.WHITE, -2); lab(0, ra - 18, '1/2', COLORS.WHITE, -2); lab(aE, ra - 14, '0', COLORS.RED, 0);
-  rect(ctx, CX - 66, CY - 12, 11, 15, '#46eb6e'); rect(ctx, CX - 64, CY - 10, 7, 4, COLORS.DIM);
-  rect(ctx, CX - 67, CY + 3, 13, 2, '#46eb6e'); rect(ctx, CX - 55, CY - 9, 3, 2, '#46eb6e'); rect(ctx, CX - 53, CY - 9, 2, 9, '#46eb6e');
-  const an = aE + (aF - aE) * pct / 100, dx = Math.cos(an), dy = -Math.sin(an), nx = -dy, ny = dx, len = rb - 10, tail = 16;
-  const poly = (ox, oy, c) => {
-    ctx.fillStyle = c; ctx.beginPath();
-    ctx.moveTo(CX + ox + dx * len, CY + oy + dy * len);
-    ctx.lineTo(CX + ox + nx * 3.5, CY + oy + ny * 3.5); ctx.lineTo(CX + ox - dx * tail + nx * 3, CY + oy - dy * tail + ny * 3);
-    ctx.lineTo(CX + ox - dx * tail - nx * 3, CY + oy - dy * tail - ny * 3); ctx.lineTo(CX + ox - nx * 3.5, CY + oy - ny * 3.5);
-    ctx.closePath(); ctx.fill();
-  };
-  poly(2, 3, 'rgba(0,0,20,0.45)'); poly(0, 0, '#ff3c3c');
-  ctx.fillStyle = COLORS.GRAY; ctx.beginPath(); ctx.arc(CX, CY, 8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = COLORS.DIM; ctx.beginPath(); ctx.arc(CX, CY, 6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = COLORS.RED; ctx.beginPath(); ctx.arc(CX, CY, 3, 0, Math.PI * 2); ctx.fill();
-  ctext(ctx, CX, 146, 4, COLORS.WHITE, '37.3'); ctext(ctx, CX, 180, 1, COLORS.GRAY, 'LITRES');
+  [[-135, 'E', COLORS.RED], [0, '1/2', TICK], [135, 'F', TICK]].forEach(([deg, t, c]) => {
+    const a = deg * Math.PI / 180, sx = Math.sin(a), sy = -Math.cos(a);
+    ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(CX + sx * 88, CY + sy * 88); ctx.lineTo(CX + sx * 97, CY + sy * 97); ctx.stroke();
+    ctext(ctx, CX + Math.round(sx * 74), CY + Math.round(sy * 74) - 7, 2, c, t);
+  });
+  ctext(ctx, CX, 96, 5, COLORS.WHITE, '37.3'); ctext(ctx, CX, 140, 1, COLORS.GRAY, 'LITRES');
 }
 
 /* graph preview: mirrors draw_graph(); the curve is synthetic, centred on the demo value */
